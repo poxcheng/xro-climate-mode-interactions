@@ -1,39 +1,22 @@
-# SI figure (3x2): the 2023-24 El Nino against the other eleven ONI events,
-# tropical-mean LTT.
-# (a)   OBS tropical-mean LTT bars for the composite with (n=12) and without
-#       (n=11) the 2023-24 event plus the event itself, with the mature-phase
-#       Dec(0)-Jun(+1) sensitivity annotated.
-# (b,c) monthly pathway contributions BASE-(C2=0) and BASE-(C1=0), composite
-#       (n=11) vs the 2023-24 event.
-# (d)   as (b,c) but for the residual OBS-BASE (warmth not captured by the
-#       linear 10-mode replay).
-# (e)   per-event scatter: coupling-pathway contribution, BASE-(C1&C2=0),
-#       vs residual warming, both averaged over the full event cycle
-#       Jul(0)-Jun(+1); colored by the event's peak Nino3.4.
-# (f)   per-event scatter: pre-peak discharge dWWV (standardized WWV at the
-#       Nino3.4 peak month minus WWV at the month before onset, onset = last
-#       month before the peak with Nino3.4 < 0) vs the same full-cycle
-#       residual; dashed line = least squares fit.  Pearson correlations.
-# In (a)-(d) dashed curves show Nino3.4 (n=11 composite and 2023-24) and the
-# gray band marks one month on either side of the Nino3.4 peak (Dec(0) for
-# both).
+# Supplementary Fig. 5, final. The 2023-24 event versus the El Nino composite. Five panels on a 3x2 grid.
+# (a) obs tropical-mean SST + Nino3.4 curves, 2023-24 / comp n=11 / comp n=12
+# (b) same for tropical-mean LTT
+# (c) composite coupling contribution bars, n=11 vs n=12
+# (d) per-event scatter, Nino3.4 peak vs tropical-mean SST peak,
+#     colored by tropical-mean LTT peak, 2023 year label in bold
+# (e) basin-mean SST heatmap, composite n=11 vs 2023-24, spanning both columns
 import os, json
-import matplotlib
-matplotlib.use("Agg")
-
 HERE = os.path.dirname(os.path.abspath(__file__))
 PKG = os.path.normpath(os.path.join(HERE, ".."))
 FIGS = os.environ.get("XRO_FIG_DIR", HERE)
-os.environ.setdefault("XRO_DATA_DIR", os.path.normpath(os.path.join(HERE, "..", "data")))
-os.environ.setdefault("XRO_CACHE_DIR", os.path.normpath(os.path.join(HERE, "..", "outputs_cache")))
+os.environ.setdefault("XRO_DATA_DIR", os.path.normpath(os.path.join(PKG, "data")))
+os.environ.setdefault("XRO_CACHE_DIR", os.path.normpath(os.path.join(PKG, "outputs_cache")))
 
-import numpy as np, pandas as pd, xarray as xr
+import numpy as np, pandas as pd
+import matplotlib
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-
-FS = {"base": 15.4, "panel_title": 16.1, "axis_label": 16.1, "tick": 14.7,
-      "legend": 12.6, "annot": 12.6, "suptitle": 20.3}
-plt.rcParams.update({"font.size": FS["base"], "axes.labelsize": FS["axis_label"],
-                     "xtick.labelsize": FS["tick"], "ytick.labelsize": FS["tick"]})
+from matplotlib.lines import Line2D
 
 nbj = json.load(open(os.path.join(PKG, "Full_code_reproduce_v1.ipynb")))
 _code = [c for c in nbj["cells"] if c["cell_type"] == "code"]
@@ -48,177 +31,219 @@ def ser1(da):
     return pd.Series(np.asarray(da.values, float),
                      index=pd.DatetimeIndex(da.time.values).to_period("M").to_timestamp())
 
-obs = ser1(hov_raw["OBS"].mean("lon"))
-base = ser1(hov_raw["BASE"].mean("lon"))
-c2c = ser1((hov_raw["BASE"] - hov_raw["C2"]).mean("lon"))   # C2 contribution
-c1c = ser1((hov_raw["BASE"] - hov_raw["C1"]).mean("lon"))   # C1 contribution
-res = obs - base                                            # residual
-c12 = ser1(hov_raw["C12"].mean("lon"))
-n34 = ser1(get_nino34_series(ds_idx))
-wwv = ser1(ds_idx["WWV"]); wwv = wwv / wwv.std()
+def sm3(s):
+    return s.rolling(3, center=True, min_periods=2).mean()
 
-def win24(s, y0):
-    return s.reindex(pd.date_range(pd.Timestamp(y0, 1, 1), periods=24, freq="MS")).values
+n34 = ser1(get_nino34_series(ds_idx))
+n34s = sm3(n34)
+sst_obs = sm3(ser1(SST_1d_obs))
+ltt_obs = sm3(ser1(TT_1d_obs))
+dC2 = sm3(ser1(SST_1d_base) - ser1(SST_1d_c2))   # ENSO -> modes contribution
+dC1 = sm3(ser1(SST_1d_base) - ser1(SST_1d_c1))   # modes -> ENSO contribution
 
 YEARS12 = [1982, 1987, 1991, 1994, 1997, 2002, 2004, 2006, 2009, 2015, 2019, 2023]
-years11 = [y for y in YEARS12 if y != 2023]
+NM = 27  # Jan(0) .. Mar(+2)
+
+def aligned(s, yv):
+    tt = pd.date_range(pd.Timestamp(yv, 1, 1), periods=NM, freq="MS")
+    return s.reindex(tt).values
+
 def comp(s, years):
-    return np.nanmean(np.stack([win24(s, y) for y in years]), axis=0)
+    return np.nanmean([aligned(s, yv) for yv in years], axis=0)
 
-def pearson(a, b):
-    return np.corrcoef(a, b)[0, 1]
+LABS = []
+for k in range(NM):
+    mn = pd.Timestamp(2000, 1, 1) + pd.DateOffset(months=k)
+    rel = mn.year - 2000
+    LABS.append(f"{mn:%b}({'0' if rel == 0 else f'{rel:+d}'})")
+XD = np.arange(NM)
 
-mlab = [pd.Timestamp(2001, (i % 12) + 1, 1).strftime("%b") + ("(0)" if i < 12 else "(+1)")
-        for i in range(24)]
-xm = np.arange(24)
-VLIM = 2.0
-MAT = slice(11, 18)   # Dec(0) - Jun(+1), for the panel (a) annotation
-FULL = slice(6, 18)   # Jul(0) - Jun(+1), developing + mature, for (e, f)
-CBLK, CRED, CBLU = "k", "#cb181d", "#2171b5"
+GROUPS = [("2023-24", [2023], "#cb181d"),
+          ("composite n=11", YEARS12[:-1], "k"),
+          ("composite n=12", YEARS12, "0.55")]
 
-n34c, n34e = comp(n34, years11), win24(n34, 2023)
-knc, kne = int(np.nanargmax(n34c)), int(np.nanargmax(n34e))
-assert knc == kne  # both Nino3.4 peaks fall on Dec(0); one shading serves both
+def basinmean(lo0, lo1):
+    import xarray as xr
+    parts = []
+    for a, b in ([(lo0, lo1)] if lo0 < lo1 else [(lo0, 359.9), (0, lo1)]):
+        parts.append(SST_obs_dt.sel(lon=slice(a, b)))
+    sub = xr.concat(parts, dim="lon") if len(parts) > 1 else parts[0]
+    w = np.cos(np.deg2rad(sub.lat))
+    return sm3(ser1(sub.weighted(w).mean(("lat", "lon"), skipna=True)))
 
-# per-event metrics for (e, f)
-coupF = np.array([np.nanmean((win24(base, y) - win24(c12, y))[FULL]) for y in YEARS12])
-resF = np.array([np.nanmean(win24(res, y)[FULL]) for y in YEARS12])
-n34PK, dW = [], []
-for y in YEARS12:
-    w = win24(n34, y)
-    n34PK.append(float(np.nanmax(w)))
-    t_pk = pd.Timestamp(y, 1, 1) + pd.DateOffset(months=int(np.nanargmax(w)))
-    t = t_pk
-    while float(n34.loc[t - pd.DateOffset(months=1)]) > 0.0:
-        t = t - pd.DateOffset(months=1)
-    dW.append(float(wwv.loc[t_pk]) - float(wwv.loc[t - pd.DateOffset(months=1)]))
-n34PK, dW = np.array(n34PK), np.array(dW)
-print(f"(e) coupling vs residual, Jul(0)-Jun(+1): r = {pearson(coupF, resF):+.2f}")
-print(f"(f) dWWV vs residual, Jul(0)-Jun(+1):     r = {pearson(dW, resF):+.2f}")
+BAS = {"Indian": basinmean(30, 120), "Pacific": basinmean(120, 290),
+       "Atlantic": basinmean(290, 20)}
 
-fig = plt.figure(figsize=(13.0, 13.6))
-gs = fig.add_gridspec(3, 2, left=0.065, right=0.985, top=0.86, bottom=0.055,
-                      hspace=0.38, wspace=0.26)
+# ---------------- figure ----------------
+fig = plt.figure(figsize=(15.5, 15.2))
+gs = fig.add_gridspec(3, 2, left=0.065, right=0.95, top=0.92, bottom=0.05,
+                      hspace=0.62, wspace=0.3)
 axa = fig.add_subplot(gs[0, 0])
 axb = fig.add_subplot(gs[0, 1])
-axc = fig.add_subplot(gs[1, 0], sharey=axb)
-axd = fig.add_subplot(gs[1, 1], sharey=axb)
-axe = fig.add_subplot(gs[2, 0])
-axf = fig.add_subplot(gs[2, 1], sharey=axe)
+axc = fig.add_subplot(gs[1, 0])
+axd = fig.add_subplot(gs[1, 1])
+axe = fig.add_subplot(gs[2, :])
 
-fig.suptitle("The 2023-24 El Nino against the other eleven events, tropical-mean LTT\n"
-             "composite sensitivity, pathway timing, and residual warming",
-             fontsize=FS["suptitle"], fontweight="bold", y=0.99)
+# (a, b) observed curves, SST and LTT
+VLO = min(np.nanmin(comp(s, yrs)) for s in (sst_obs, ltt_obs)
+          for _, yrs, _ in GROUPS) - 0.06
+VHI = max(np.nanmax(comp(s, yrs)) for s in (sst_obs, ltt_obs)
+          for _, yrs, _ in GROUPS) + 0.08
 
-def nino_overlay(ax, show_right):
+def obs_panel(ax, sobs, vname, letter, leg):
     ax2 = ax.twinx()
-    ax2.plot(xm, n34c, "--", color="0.45", lw=1.2)
-    ax2.plot(xm, n34e, "--", color=CRED, lw=1.2, alpha=0.75)
-    ax2.set_ylim(-3.2, 3.2)
-    if show_right:
-        ax2.set_ylabel("Nino3.4 (K, dashed)", color="0.45")
-    else:
-        ax2.set_yticklabels([])
-    ax.set_zorder(ax2.get_zorder() + 1)
-    ax.patch.set_visible(False)
-
-# ---- (a) OBS bars, composite n=12 / n=11 / event ----
-c12m, c11m = comp(obs, YEARS12), comp(obs, years11)
-ye_obs = win24(obs, 2023)
-bw3 = 0.26
-axa.axvspan(knc - 1, knc + 1, color="0.82", alpha=0.6, zorder=0)
-axa.axhline(0, color="0.6", lw=0.8)
-axa.bar(xm - bw3, c12m, width=bw3, color=CBLU, edgecolor="none")
-axa.bar(xm, c11m, width=bw3, color=CBLK, edgecolor="none")
-axa.bar(xm + bw3, ye_obs, width=bw3, color=CRED, edgecolor="none")
-nino_overlay(axa, show_right=False)
-a12, a11 = np.nanmean(c12m[MAT]), np.nanmean(c11m[MAT])
-axa.annotate("mature phase Dec(0)-Jun(+1):\n"
-             f"n=12 mean {a12:+.3f} K, n=11 mean {a11:+.3f} K ({(a12-a11)/a12*100:.0f}% lower)",
-             xy=(0.02, 0.96), xycoords="axes fraction", va="top", fontsize=FS["annot"] - 1.6,
-             bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="0.7", alpha=0.9))
-axa.set_ylim(-0.35, 0.72)
-axa.set_xticks(xm[::6])
-axa.set_xticklabels([mlab[i] for i in range(0, 24, 6)], fontsize=12.6)
-axa.set_ylabel("LTT anomaly (K)")
-axa.grid(alpha=0.2, lw=0.5)
-axa.set_title("(a) OBS LTT, composite with and without 2023-24",
-              loc="left", fontsize=FS["panel_title"])
-
-# ---- (b,c,d) pathway timing bars, composite (n=11) vs 2023-24 ----
-PANELS = [(axb, r"(b) C$_2$ contribution, BASE$-$(C$_2$=0)", c2c, True),
-          (axc, r"(c) C$_1$ contribution, BASE$-$(C$_1$=0)", c1c, False),
-          (axd, r"(d) residual, OBS$-$BASE", res, True)]
-bw = 0.38
-for ax, tag, s, show_right in PANELS:
-    yc, ye = comp(s, years11), win24(s, 2023)
-    ax.axvspan(knc - 1, knc + 1, color="0.82", alpha=0.6, zorder=0)
-    ax.axhline(0, color="0.6", lw=0.8)
-    ax.bar(xm - bw / 2, yc, width=bw, color=CBLK, edgecolor="none")
-    ax.bar(xm + bw / 2, ye, width=bw, color=CRED, edgecolor="none")
-    nino_overlay(ax, show_right=show_right)
-    ax.set_xticks(xm[::6])
-    ax.set_xticklabels([mlab[i] for i in range(0, 24, 6)], fontsize=12.6)
+    for lab, yrs, col in GROUPS:
+        ys = comp(sobs, yrs)
+        yn = comp(n34s, yrs)
+        ax.plot(XD, ys, color=col, lw=2.3, label=lab)
+        ax2.plot(XD, yn, color=col, lw=1.4, ls="--", alpha=0.85)
+        kn = int(np.nanargmax(yn))
+        ks = int(np.nanargmax(ys))
+        ax.axvline(kn, color=col, lw=1.0, ls=":", alpha=0.9)
+        ax.axvline(ks, color=col, lw=1.3, ls="-.", alpha=0.9)
+        print(f"({letter}) {vname} {lab}: N34 peak {LABS[kn]}, peak {LABS[ks]} "
+              f"({ks - kn:+d} m), max {np.nanmax(ys):+.3f} K")
+    ax.axhline(0, color="0.6", lw=0.6)
+    ax.set_ylim(VLO - 0.17, VHI)
+    ax2.set_ylim(-2.6, 2.6)
+    ax2.set_ylabel("Nino3.4 (K)", fontsize=9, labelpad=1)
+    ax2.tick_params(labelsize=9)
+    ax.set_ylabel(f"tropical-mean {vname}, 30S-30N (K)")
+    if leg:
+        hh = [Line2D([], [], color=col, lw=2.3, label=lab)
+              for lab, _, col in GROUPS]
+        hh.append(Line2D([], [], color="0.3", lw=1.3, ls="-.",
+                         label="SST or LTT peak month"))
+        hh += [Line2D([], [], color=col, lw=1.4, ls="--",
+                      label=f"Nino3.4, {lab}")
+               for lab, _, col in GROUPS]
+        hh.append(Line2D([], [], color="0.3", lw=1.0, ls=":",
+                         label="Nino3.4 peak month"))
+        ax.legend(handles=hh, fontsize=8.2, loc="lower left", ncol=2,
+                  framealpha=0.95, columnspacing=1.2)
+    ax.set_title(f"({letter}) observed tropical-mean {vname} and Nino3.4",
+                 loc="left", fontsize=11.5)
     ax.grid(alpha=0.2, lw=0.5)
-    ax.set_title(tag, loc="left", fontsize=FS["panel_title"])
-axb.set_ylabel("LTT contribution (K)")
-axc.set_ylabel("LTT contribution (K)")
 
-# ---- (e) coupling contribution vs full-cycle residual ----
-axe.axhline(0, color="0.6", lw=0.8)
-axe.axvline(0, color="0.6", lw=0.8)
-axe.scatter(coupF, resF, c=n34PK, s=120, cmap="RdBu_r", vmin=-VLIM, vmax=VLIM,
-            edgecolors="k", linewidths=0.9, zorder=5)
-OFF_E = {2004: (7, -15), 2006: (7, 5), 2009: (7, -15), 2015: (-36, 7), 2023: (-18, -20),
-         2019: (-48, 4), 1991: (7, 5), 1982: (9, -7), 2002: (-50, -4)}
-for x0, y0v, yr in zip(coupF, resF, YEARS12):
-    axe.annotate(str(yr), (x0, y0v), xytext=OFF_E.get(yr, (7, 7)),
-                 textcoords="offset points", fontsize=FS["annot"],
-                 fontweight="bold" if yr == 2023 else "normal")
-axe.annotate(f"r = {pearson(coupF, resF):+.2f} (n=12)", xy=(0.97, 0.96),
-             xycoords="axes fraction", ha="right", va="top", fontsize=FS["annot"])
-axe.set_xlabel(r"coupling contribution, BASE $-$ (C$_1$&C$_2$=0) (K)")
-axe.set_ylabel(r"residual warming, OBS $-$ BASE (K)")
+obs_panel(axa, sst_obs, "SST", "a", True)
+obs_panel(axb, ltt_obs, "LTT", "b", False)
+for vname, sobs in [("SST", sst_obs), ("LTT", ltt_obs)]:
+    p11 = np.nanmax(comp(sobs, YEARS12[:-1]))
+    p12 = np.nanmax(comp(sobs, YEARS12))
+    print(f"{vname} comp peaks: n=12 {p12:+.3f} K, n=11 {p11:+.3f} K, "
+          f"change {(p11 - p12) / p12 * 100:+.1f} %")
+
+# (c) monthly bars: composite coupling contributions, n=11 vs n=12
+W = 0.2
+BARSETS = [("modes$\\rightarrow$ENSO, n=11", dC1, YEARS12[:-1], "#e15759", -1.5),
+           ("modes$\\rightarrow$ENSO, n=12", dC1, YEARS12, "#f2b0ae", -0.5),
+           ("ENSO$\\rightarrow$modes, n=11", dC2, YEARS12[:-1], "#2a7f78", 0.5),
+           ("ENSO$\\rightarrow$modes, n=12", dC2, YEARS12, "#a8d4d0", 1.5)]
+dmax = 0.0
+for lab, dat, yrs, col, off in BARSETS:
+    axc.bar(XD + off * W, comp(dat, yrs), W, color=col, label=lab)
+for dat in (dC1, dC2):
+    dmax = max(dmax, np.nanmax(np.abs(comp(dat, YEARS12[:-1]) -
+                                      comp(dat, YEARS12))))
+print(f"(c) max |n=11 - n=12| coupling contribution: {dmax:.4f} K")
+axc.axhline(0, color="0.3", lw=0.8)
+kvl = int(np.nanargmax(comp(n34s, YEARS12)))
+axc.axvline(kvl, color="0.4", lw=1.0, ls=":")
+axc.set_ylabel("$\\Delta$ tropical-mean SST (K)")
+axc.legend(fontsize=8.8, loc="upper left", ncol=1, framealpha=0.9)
+axc.grid(axis="y", alpha=0.25, lw=0.5)
+axc.set_axisbelow(True)
+axc.set_title("(c) composite coupling contributions, BASE $-$ ($C_1$=0) and\n"
+              "BASE $-$ ($C_2$=0), with (n=12) and without (n=11) 2023-24",
+              loc="left", fontsize=11.5)
+
+# (d) per-event scatter, Nino3.4 peak vs tropical-mean SST peak,
+#     colored by tropical-mean LTT peak
+pk = {v: {yv: float(np.nanmax(aligned(s, yv))) for yv in YEARS12}
+      for v, s in [("n34", n34s), ("SST", sst_obs), ("LTT", ltt_obs)]}
+x = np.array([pk["n34"][y] for y in YEARS12[:-1]])
+y = np.array([pk["SST"][y] for y in YEARS12[:-1]])
+c = np.array([pk["LTT"][y] for y in YEARS12[:-1]])
+x23, y23, c23 = pk["n34"][2023], pk["SST"][2023], pk["LTT"][2023]
+r = np.corrcoef(x, y)[0, 1]
+b, a = np.polyfit(x, y, 1)
+xx = np.linspace(0.5, 2.9, 10)
+axd.plot(xx, a + b * xx, color="0.55", lw=1.2, ls="--", zorder=1)
+CKW = dict(cmap="viridis", vmin=0.0, vmax=0.56)
+sc = axd.scatter(x, y, s=70, c=c, edgecolor="0.25", lw=0.6, zorder=3, **CKW)
+axd.scatter([x23], [y23], s=70, c=[c23], edgecolor="0.25", lw=0.6,
+            zorder=3, **CKW)
+for yv in YEARS12:
+    axd.annotate(str(yv), (pk["n34"][yv], pk["SST"][yv]), xytext=(5, 4),
+                 textcoords="offset points", fontsize=7.5, color="0.35",
+                 fontweight="bold" if yv == 2023 else "normal")
+res = y - (a + b * x)
+dep = y23 - (a + b * x23)
+sig = res.std(ddof=1)
+axd.annotate(f"r = {r:.2f} (n=11)\n2023-24 departure "
+             f"{dep:+.2f} K ({dep / sig:.1f}$\\sigma$)",
+             xy=(0.03, 0.97), xycoords="axes fraction", va="top",
+             fontsize=9, color="0.25")
+cbf = plt.colorbar(sc, ax=axd, pad=0.015, aspect=24)
+cbf.set_label("tropical-mean LTT peak (K)", fontsize=9)
+cbf.ax.tick_params(labelsize=8)
+axd.set_xlabel("Nino3.4 peak (K)")
+axd.set_ylabel("tropical-mean SST peak (K)")
+axd.grid(alpha=0.25, lw=0.5)
+axd.set_axisbelow(True)
+axd.set_title("(d) per-event peaks, Nino3.4 vs tropical-mean SST\n"
+              "color, tropical-mean LTT peak; dashed line, fit to the other "
+              "11 events", loc="left", fontsize=11)
+print(f"(d) SST: r={r:.3f}, 2023 departure {dep:+.3f} K "
+      f"({dep / sig:.1f} sigma)")
+
+# (e) heatmap spanning both columns: 6 rows (3 basins x {comp n=11, 2023-24})
+ROWS = []
+ROWLAB = []
+for bn, s in BAS.items():
+    ROWS.append(comp(s, YEARS12[:-1]))
+    ROWLAB.append(f"{bn}\ncomp n=11")
+    ROWS.append(aligned(s, 2023))
+    ROWLAB.append(f"{bn}\n2023-24")
+M = np.array(ROWS)
+vmax = 0.85
+pc = axe.pcolormesh(np.arange(NM + 1) - 0.5, np.arange(7) - 0.5, M,
+                    cmap="RdBu_r", vmin=-vmax, vmax=vmax)
+THR = 0.10
+for rr in range(6):
+    kpk = int(np.nanargmax(M[rr]))
+    axe.scatter(kpk, rr, s=55, color="k", zorder=5)
+    axe.annotate(f"{M[rr, kpk]:+.2f} K", xy=(kpk, rr), xytext=(6, 0),
+                 textcoords="offset points", va="center", fontsize=8.5,
+                 color="k")
+    kon = next((k for k in range(NM - 2)
+                if np.all(M[rr, k:k + 3] >= THR)), None)
+    if kon is not None:
+        axe.scatter(kon, rr, s=80, marker="v", facecolor="none",
+                    edgecolor="k", lw=1.6, zorder=5)
+    print(f"(e) {ROWLAB[rr].replace(chr(10), ' ')}: peak {LABS[kpk]} "
+          f"{M[rr, kpk]:+.3f} K, onset "
+          f"{LABS[kon] if kon is not None else 'none'}")
+for yy in (1.5, 3.5):
+    axe.axhline(yy, color="w", lw=2.5)
+axe.axvline(int(np.nanargmax(comp(n34s, YEARS12[:-1]))), color="k", lw=1.0,
+            ls=":")
+axe.set_yticks(range(6), ROWLAB, fontsize=9)
+axe.set_ylim(5.5, -0.5)
+cb = plt.colorbar(pc, ax=axe, pad=0.012, aspect=18)
+cb.set_label("basin-mean SST, 30S-30N sector (K)", fontsize=9)
+cb.ax.tick_params(labelsize=8)
+axe.set_title("(e) basin-mean SST, composite n=11 vs 2023-24\n"
+              "dots, peak; triangles, onset (3 months $\\geq$ +0.1 K); "
+              "dotted vline, comp Nino3.4 peak", loc="left", fontsize=11)
 axe.grid(alpha=0.2, lw=0.5)
-axe.set_title("(e) coupling vs residual, Jul(0)-Jun(+1)",
-              loc="left", fontsize=FS["panel_title"])
 
-# ---- (f) pre-peak discharge vs full-cycle residual ----
-axf.axhline(0, color="0.6", lw=0.8)
-axf.axvline(0, color="0.6", lw=0.8)
-scf = axf.scatter(dW, resF, c=n34PK, s=120, cmap="RdBu_r", vmin=-VLIM, vmax=VLIM,
-                  edgecolors="k", linewidths=0.9, zorder=5)
-OFF_F = {1997: (-50, -19), 2015: (-50, 7), 1982: (7, -16), 2019: (7, 7),
-         2004: (-46, -5), 2023: (8, -16)}
-for x0, y0v, yr in zip(dW, resF, YEARS12):
-    axf.annotate(str(yr), (x0, y0v), xytext=OFF_F.get(yr, (7, 7)),
-                 textcoords="offset points", fontsize=FS["annot"],
-                 fontweight="bold" if yr == 2023 else "normal")
-bfit = np.polyfit(dW, resF, 1)
-xx = np.linspace(dW.min(), dW.max(), 10)
-axf.plot(xx, np.polyval(bfit, xx), "k--", lw=1.1)
-axf.annotate(f"r = {pearson(dW, resF):+.2f} (n=12)", xy=(0.97, 0.96),
-             xycoords="axes fraction", ha="right", va="top", fontsize=FS["annot"])
-axf.set_xlabel("dWWV, WWV change from Nino3.4 onset to peak (s.d.)")
-axf.grid(alpha=0.2, lw=0.5)
-axf.set_title("(f) pre-peak discharge vs residual, Jul(0)-Jun(+1)",
-              loc="left", fontsize=FS["panel_title"])
-plt.setp(axf.get_yticklabels(), visible=False)
-cb = fig.colorbar(scf, ax=axf, pad=0.02, fraction=0.05, shrink=0.88, anchor=(0.0, 0.0))
-cb.set_label("event peak Nino3.4 (K)", fontsize=FS["axis_label"] - 1)
-cb.ax.tick_params(labelsize=FS["tick"] - 1)
+for ax in (axa, axb, axc, axe):
+    ax.set_xlim(-0.6, NM - 0.4)
+    ax.set_xticks(XD[::3], LABS[::3], rotation=45, fontsize=8)
 
-from matplotlib.patches import Patch
-from matplotlib.lines import Line2D
-h = [Patch(color=CBLU), Patch(color=CBLK), Patch(color=CRED),
-     Line2D([], [], ls="--", color="0.45"), Line2D([], [], ls="--", color=CRED, alpha=0.75),
-     Patch(color="0.82", alpha=0.6)]
-l = ["composite, n=12 (with 2023-24)", "composite, n=11 (without)", "2023-24 event",
-     "Nino3.4, composite (n=11)", "Nino3.4, 2023-24",
-     "Nino3.4 peak +/-1 mo (both Dec(0))"]
-fig.legend(h, l, fontsize=FS["legend"], loc="upper center", ncol=3, frameon=False,
-           bbox_to_anchor=(0.5, 0.935))
-
-fp = os.path.join(FIGS, "FigS5_event_2023-24.png")
-fig.savefig(fp, dpi=300, bbox_inches="tight")
-print("saved", fp)
+fig.suptitle("The 2023-24 event versus the El Nino composite",
+             fontsize=15, fontweight="bold", y=0.965)
+out = os.path.join(FIGS, "FigS5_event_2023-24.png")
+fig.savefig(out, dpi=300)
+print("saved", out)
