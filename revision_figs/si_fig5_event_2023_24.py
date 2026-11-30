@@ -17,6 +17,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
+plt.rcParams["font.size"] = 17.0
 
 nbj = json.load(open(os.path.join(PKG, "Full_code_reproduce_v1.ipynb")))
 _code = [c for c in nbj["cells"] if c["cell_type"] == "code"]
@@ -76,7 +77,7 @@ BAS = {"Indian": basinmean(30, 120), "Pacific": basinmean(120, 290),
 
 # ---------------- figure ----------------
 fig = plt.figure(figsize=(15.5, 15.2))
-gs = fig.add_gridspec(3, 2, left=0.065, right=0.95, top=0.92, bottom=0.05,
+gs = fig.add_gridspec(3, 2, left=0.095, right=0.95, top=0.92, bottom=0.05,
                       hspace=0.62, wspace=0.3)
 axa = fig.add_subplot(gs[0, 0])
 axb = fig.add_subplot(gs[0, 1])
@@ -104,10 +105,10 @@ def obs_panel(ax, sobs, vname, letter, leg):
         print(f"({letter}) {vname} {lab}: N34 peak {LABS[kn]}, peak {LABS[ks]} "
               f"({ks - kn:+d} m), max {np.nanmax(ys):+.3f} K")
     ax.axhline(0, color="0.6", lw=0.6)
-    ax.set_ylim(VLO - 0.17, VHI)
+    ax.set_ylim(VLO - 0.34, VHI)
     ax2.set_ylim(-2.6, 2.6)
-    ax2.set_ylabel("Nino3.4 (K)", fontsize=9, labelpad=1)
-    ax2.tick_params(labelsize=9)
+    ax2.set_ylabel("Nino3.4 (K)", fontsize=15.5, labelpad=1)
+    ax2.tick_params(labelsize=15.5)
     ax.set_ylabel(f"tropical-mean {vname}, 30S-30N (K)")
     if leg:
         hh = [Line2D([], [], color=col, lw=2.3, label=lab)
@@ -119,10 +120,11 @@ def obs_panel(ax, sobs, vname, letter, leg):
                for lab, _, col in GROUPS]
         hh.append(Line2D([], [], color="0.3", lw=1.0, ls=":",
                          label="Nino3.4 peak month"))
-        ax.legend(handles=hh, fontsize=8.2, loc="lower left", ncol=2,
-                  framealpha=0.95, columnspacing=1.2)
+        ax.legend(handles=hh, fontsize=12.6, loc="lower left", ncol=2,
+                  framealpha=0.95, columnspacing=0.8, labelspacing=0.32,
+                  handlelength=1.4, borderpad=0.3, handletextpad=0.5)
     ax.set_title(f"({letter}) observed tropical-mean {vname} and Nino3.4",
-                 loc="left", fontsize=11.5)
+                 loc="left", fontsize=19.5)
     ax.grid(alpha=0.2, lw=0.5)
 
 obs_panel(axa, sst_obs, "SST", "a", True)
@@ -150,12 +152,15 @@ axc.axhline(0, color="0.3", lw=0.8)
 kvl = int(np.nanargmax(comp(n34s, YEARS12)))
 axc.axvline(kvl, color="0.4", lw=1.0, ls=":")
 axc.set_ylabel("$\\Delta$ tropical-mean SST (K)")
-axc.legend(fontsize=8.8, loc="upper left", ncol=1, framealpha=0.9)
+axc.legend(fontsize=14.5, loc="upper left", ncol=2, framealpha=0.9,
+           columnspacing=1.0, labelspacing=0.35, handlelength=1.6)
+axc.set_ylim(top=0.112)
 axc.grid(axis="y", alpha=0.25, lw=0.5)
 axc.set_axisbelow(True)
-axc.set_title("(c) composite coupling contributions, BASE $-$ ($C_1$=0) and\n"
-              "BASE $-$ ($C_2$=0), with (n=12) and without (n=11) 2023-24",
-              loc="left", fontsize=11.5)
+axc.set_title("(c) composite coupling contributions\n"
+              "BASE $-$ ($C_1$=0) and BASE $-$ ($C_2$=0)\n"
+              "with (n=12) and without (n=11) 2023-24",
+              loc="left", fontsize=19.5)
 
 # (d) per-event scatter, Nino3.4 peak vs tropical-mean SST peak,
 #     colored by tropical-mean LTT peak
@@ -174,26 +179,29 @@ sc = axd.scatter(x, y, s=70, c=c, edgecolor="0.25", lw=0.6, zorder=3, **CKW)
 axd.scatter([x23], [y23], s=70, c=[c23], edgecolor="0.25", lw=0.6,
             zorder=3, **CKW)
 for yv in YEARS12:
-    axd.annotate(str(yv), (pk["n34"][yv], pk["SST"][yv]), xytext=(5, 4),
-                 textcoords="offset points", fontsize=7.5, color="0.35",
+    axd.annotate(str(yv), (pk["n34"][yv], pk["SST"][yv]),
+                 xytext=(5, 4),
+                 textcoords="offset points", fontsize=13, color="0.35",
                  fontweight="bold" if yv == 2023 else "normal")
 res = y - (a + b * x)
 dep = y23 - (a + b * x23)
 sig = res.std(ddof=1)
 axd.annotate(f"r = {r:.2f} (n=11)\n2023-24 departure "
              f"{dep:+.2f} K ({dep / sig:.1f}$\\sigma$)",
-             xy=(0.03, 0.97), xycoords="axes fraction", va="top",
-             fontsize=9, color="0.25")
+             xy=(0.97, 0.03), xycoords="axes fraction", va="bottom",
+             ha="right", fontsize=15.5, color="0.25")
 cbf = plt.colorbar(sc, ax=axd, pad=0.015, aspect=24)
-cbf.set_label("tropical-mean LTT peak (K)", fontsize=9)
-cbf.ax.tick_params(labelsize=8)
+cbf.set_label("tropical-mean LTT peak (K)", fontsize=15.5)
+cbf.ax.tick_params(labelsize=13.5)
+axd.set_ylim(top=0.56)
 axd.set_xlabel("Nino3.4 peak (K)")
 axd.set_ylabel("tropical-mean SST peak (K)")
 axd.grid(alpha=0.25, lw=0.5)
 axd.set_axisbelow(True)
-axd.set_title("(d) per-event peaks, Nino3.4 vs tropical-mean SST\n"
-              "color, tropical-mean LTT peak; dashed line, fit to the other "
-              "11 events", loc="left", fontsize=11)
+axd.set_title("(d) per-event peaks, Nino3.4 vs SST\n"
+              "color, tropical-mean LTT peak\n"
+              "dashed line, fit to the other 11 events",
+              loc="left", fontsize=19.5)
 print(f"(d) SST: r={r:.3f}, 2023 departure {dep:+.3f} K "
       f"({dep / sig:.1f} sigma)")
 
@@ -214,7 +222,7 @@ for rr in range(6):
     kpk = int(np.nanargmax(M[rr]))
     axe.scatter(kpk, rr, s=55, color="k", zorder=5)
     axe.annotate(f"{M[rr, kpk]:+.2f} K", xy=(kpk, rr), xytext=(6, 0),
-                 textcoords="offset points", va="center", fontsize=8.5,
+                 textcoords="offset points", va="center", fontsize=14.5,
                  color="k")
     kon = next((k for k in range(NM - 2)
                 if np.all(M[rr, k:k + 3] >= THR)), None)
@@ -228,22 +236,22 @@ for yy in (1.5, 3.5):
     axe.axhline(yy, color="w", lw=2.5)
 axe.axvline(int(np.nanargmax(comp(n34s, YEARS12[:-1]))), color="k", lw=1.0,
             ls=":")
-axe.set_yticks(range(6), ROWLAB, fontsize=9)
+axe.set_yticks(range(6), ROWLAB, fontsize=15.5)
 axe.set_ylim(5.5, -0.5)
 cb = plt.colorbar(pc, ax=axe, pad=0.012, aspect=18)
-cb.set_label("basin-mean SST, 30S-30N sector (K)", fontsize=9)
-cb.ax.tick_params(labelsize=8)
+cb.set_label("basin-mean SST, 30S-30N sector (K)", fontsize=15.5)
+cb.ax.tick_params(labelsize=13.5)
 axe.set_title("(e) basin-mean SST, composite n=11 vs 2023-24\n"
               "dots, peak; triangles, onset (3 months $\\geq$ +0.1 K); "
-              "dotted vline, comp Nino3.4 peak", loc="left", fontsize=11)
+              "dotted vline, comp Nino3.4 peak", loc="left", fontsize=19)
 axe.grid(alpha=0.2, lw=0.5)
 
 for ax in (axa, axb, axc, axe):
     ax.set_xlim(-0.6, NM - 0.4)
-    ax.set_xticks(XD[::3], LABS[::3], rotation=45, fontsize=8)
+    ax.set_xticks(XD[::3], LABS[::3], rotation=45, fontsize=14)
 
 fig.suptitle("The 2023-24 event versus the El Nino composite",
-             fontsize=15, fontweight="bold", y=0.965)
+             fontsize=26, fontweight="bold", y=0.965)
 out = os.path.join(FIGS, "FigS5_event_2023-24.png")
 fig.savefig(out, dpi=300)
 print("saved", out)
