@@ -1,9 +1,9 @@
 # Supplementary Fig. 5, final. The 2023-24 event versus the El Nino composite. Five panels on a 3x2 grid.
 # (a) obs tropical-mean SST + Nino3.4 curves, 2023-24 / comp n=11 / comp n=12
 # (b) same for tropical-mean LTT
-# (c) composite coupling contribution bars, n=11 vs n=12
-# (d) per-event scatter, Nino3.4 peak vs tropical-mean SST peak,
-#     colored by tropical-mean LTT peak, 2023 year label in bold
+# (c) composite total coupling contribution bars, BASE - (C1&C2=0), n=11 vs n=12
+# (d) per-event developing-phase total coupling contribution, May(0)-Oct(0) mean,
+#     sorted descending, 2023-24 highlighted
 # (e) basin-mean SST heatmap, composite n=11 vs 2023-24, spanning both columns
 import os, json
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -135,75 +135,53 @@ for vname, sobs in [("SST", sst_obs), ("LTT", ltt_obs)]:
     print(f"{vname} comp peaks: n=12 {p12:+.3f} K, n=11 {p11:+.3f} K, "
           f"change {(p11 - p12) / p12 * 100:+.1f} %")
 
-# (c) monthly bars: composite coupling contributions, n=11 vs n=12
-W = 0.2
-BARSETS = [("modes$\\rightarrow$ENSO, n=11", dC1, YEARS12[:-1], "#e15759", -1.5),
-           ("modes$\\rightarrow$ENSO, n=12", dC1, YEARS12, "#f2b0ae", -0.5),
-           ("ENSO$\\rightarrow$modes, n=11", dC2, YEARS12[:-1], "#2a7f78", 0.5),
-           ("ENSO$\\rightarrow$modes, n=12", dC2, YEARS12, "#a8d4d0", 1.5)]
-dmax = 0.0
-for lab, dat, yrs, col, off in BARSETS:
-    axc.bar(XD + off * W, comp(dat, yrs), W, color=col, label=lab)
-for dat in (dC1, dC2):
-    dmax = max(dmax, np.nanmax(np.abs(comp(dat, YEARS12[:-1]) -
-                                      comp(dat, YEARS12))))
-print(f"(c) max |n=11 - n=12| coupling contribution: {dmax:.4f} K")
+# (c) monthly bars: total coupling contribution, n=11 vs n=12
+dC12 = sm3(ser1(SST_1d_base) - ser1(SST_1d_c12))
+W = 0.4
+for lab, yrs, col, off in [("without 2023-24 (n=11)", YEARS12[:-1], "#e08214", -0.5),
+                           ("with 2023-24 (n=12)", YEARS12, "#f3cf9f", 0.5)]:
+    axc.bar(XD + off * W, comp(dC12, yrs), W, color=col, label=lab)
+d11c = comp(dC12, YEARS12[:-1])
+d12c = comp(dC12, YEARS12)
+print(f"(c) max |n=11 - n=12| total coupling: "
+      f"{np.nanmax(np.abs(d11c - d12c)):.4f} K, peaks "
+      f"{np.nanmax(d11c):+.4f} / {np.nanmax(d12c):+.4f} K")
 axc.axhline(0, color="0.3", lw=0.8)
 kvl = int(np.nanargmax(comp(n34s, YEARS12)))
 axc.axvline(kvl, color="0.4", lw=1.0, ls=":")
 axc.set_ylabel("$\\Delta$ tropical-mean SST (K)")
-axc.legend(fontsize=14.5, loc="upper left", ncol=2, framealpha=0.9,
-           columnspacing=1.0, labelspacing=0.35, handlelength=1.6)
-axc.set_ylim(top=0.112)
+axc.set_ylim(-0.035, 0.125)
+axc.legend(fontsize=14.5, loc="upper left", framealpha=0.9, labelspacing=0.35)
 axc.grid(axis="y", alpha=0.25, lw=0.5)
 axc.set_axisbelow(True)
-axc.set_title("(c) composite coupling contributions\n"
-              "BASE $-$ ($C_1$=0) and BASE $-$ ($C_2$=0)\n"
+axc.set_title("(c) composite coupling contribution\n"
+              "BASE $-$ ($C_1$&$C_2$=0), monthly mean\n"
               "with (n=12) and without (n=11) 2023-24",
               loc="left", fontsize=19.5)
 
-# (d) per-event scatter, Nino3.4 peak vs tropical-mean SST peak,
-#     colored by tropical-mean LTT peak
-pk = {v: {yv: float(np.nanmax(aligned(s, yv))) for yv in YEARS12}
-      for v, s in [("n34", n34s), ("SST", sst_obs), ("LTT", ltt_obs)]}
-x = np.array([pk["n34"][y] for y in YEARS12[:-1]])
-y = np.array([pk["SST"][y] for y in YEARS12[:-1]])
-c = np.array([pk["LTT"][y] for y in YEARS12[:-1]])
-x23, y23, c23 = pk["n34"][2023], pk["SST"][2023], pk["LTT"][2023]
-r = np.corrcoef(x, y)[0, 1]
-b, a = np.polyfit(x, y, 1)
-xx = np.linspace(0.5, 2.9, 10)
-axd.plot(xx, a + b * xx, color="0.55", lw=1.2, ls="--", zorder=1)
-CKW = dict(cmap="viridis", vmin=0.0, vmax=0.56)
-sc = axd.scatter(x, y, s=70, c=c, edgecolor="0.25", lw=0.6, zorder=3, **CKW)
-axd.scatter([x23], [y23], s=70, c=[c23], edgecolor="0.25", lw=0.6,
-            zorder=3, **CKW)
-for yv in YEARS12:
-    axd.annotate(str(yv), (pk["n34"][yv], pk["SST"][yv]),
-                 xytext=(5, 4),
-                 textcoords="offset points", fontsize=13, color="0.35",
-                 fontweight="bold" if yv == 2023 else "normal")
-res = y - (a + b * x)
-dep = y23 - (a + b * x23)
-sig = res.std(ddof=1)
-axd.annotate(f"r = {r:.2f} (n=11)\n2023-24 departure "
-             f"{dep:+.2f} K ({dep / sig:.1f}$\\sigma$)",
-             xy=(0.97, 0.03), xycoords="axes fraction", va="bottom",
-             ha="right", fontsize=15.5, color="0.25")
-cbf = plt.colorbar(sc, ax=axd, pad=0.015, aspect=24)
-cbf.set_label("tropical-mean LTT peak (K)", fontsize=15.5)
-cbf.ax.tick_params(labelsize=13.5)
-axd.set_ylim(top=0.56)
-axd.set_xlabel("Nino3.4 peak (K)")
-axd.set_ylabel("tropical-mean SST peak (K)")
-axd.grid(alpha=0.25, lw=0.5)
+# (d) per-event developing-phase total coupling contribution, sorted
+def devmean(s, yv):
+    tt = pd.date_range(pd.Timestamp(yv, 5, 1), periods=6, freq="MS")
+    return float(s.reindex(tt).mean())
+dvals = {yv: devmean(dC12, yv) for yv in YEARS12}
+order = sorted(YEARS12, key=lambda yv: -dvals[yv])
+dcols = ["#cb181d" if yv == 2023 else "#e08214" for yv in order]
+axd.bar(np.arange(12), [dvals[yv] for yv in order], 0.62, color=dcols)
+axd.axhline(0, color="0.3", lw=0.8)
+axd.set_xticks(np.arange(12), [f"{yv}-{str(yv + 1)[2:]}" for yv in order],
+               rotation=45, fontsize=13, ha="right")
+for _t, yv in zip(axd.get_xticklabels(), order):
+    if yv == 2023:
+        _t.set_fontweight("bold")
+        _t.set_color("#cb181d")
+axd.set_ylabel("$\\Delta$ tropical-mean SST (K)")
+axd.grid(axis="y", alpha=0.25, lw=0.5)
 axd.set_axisbelow(True)
-axd.set_title("(d) per-event peaks, Nino3.4 vs SST\n"
-              "color, tropical-mean LTT peak\n"
-              "dashed line, fit to the other 11 events",
-              loc="left", fontsize=19.5)
-print(f"(d) SST: r={r:.3f}, 2023 departure {dep:+.3f} K "
-      f"({dep / sig:.1f} sigma)")
+axd.set_title("(d) developing-phase coupling contribution\n"
+              "BASE $-$ ($C_1$&$C_2$=0), May(0)-Oct(0) mean\n"
+              "per event, sorted", loc="left", fontsize=19.5)
+for yv in order:
+    print(f"(d) {yv}: {dvals[yv]:+.4f} K")
 
 # (e) heatmap spanning both columns: 6 rows (3 basins x {comp n=11, 2023-24})
 ROWS = []
